@@ -1,0 +1,12 @@
+# Build output
+build/
+DerivedData/
+
+# Xcode project — generated from project.yml by XcodeGen
+Vox.xcodeproj/
+
+# macOS / Xcode cruft
+.DS_Store
+*.xcuserstate
+xcuserdata/
+*.swp
