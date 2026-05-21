@@ -2,7 +2,7 @@ import Foundation
 
 /// Manages the two local models Vox depends on:
 ///  - the ivrit whisper-large-v3 GGML model (for transcription, via whisper-cli)
-///  - the qwen2.5:14b model in Ollama (for categorizing transcripts into points of interest)
+///  - the gemma3:12b model in Ollama (for categorizing transcripts into points of interest)
 @MainActor
 final class ModelManager: ObservableObject {
 
@@ -18,8 +18,8 @@ final class ModelManager: ObservableObject {
     @Published var ollamaInstalled = false
     @Published var ollamaReady = false
 
-    @Published var qwenInstalled = false
-    @Published var qwenPhase: Phase = .idle
+    @Published var categorizeModelInstalled = false
+    @Published var categorizeModelPhase: Phase = .idle
 
     @Published var statusLine = ""
 
@@ -28,7 +28,8 @@ final class ModelManager: ObservableObject {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("whisper-models/ggml-ivrit-large-v3.bin")
     }
-    static let qwenTag = "qwen2.5:14b"
+    static let categorizeModelTag = "gemma3:12b"
+    static let categorizeModelName = "Gemma 3 12B"
     static let ollamaBase = "http://127.0.0.1:11434"
     static let ollamaBinaryPaths = ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"]
     static let brewPaths = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
@@ -46,11 +47,11 @@ final class ModelManager: ObservableObject {
         whisperInstalled = FileManager.default.fileExists(atPath: Self.whisperPath.path)
         ollamaInstalled = Self.ollamaBinaryPaths.contains { FileManager.default.fileExists(atPath: $0) }
         ollamaReady = await pingOllama()
-        qwenInstalled = ollamaReady ? await ollamaHasModel(Self.qwenTag) : false
+        categorizeModelInstalled = ollamaReady ? await ollamaHasModel(Self.categorizeModelTag) : false
     }
 
     var allReady: Bool { whisperInstalled }
-    var categorizationReady: Bool { ollamaReady && qwenInstalled }
+    var categorizationReady: Bool { ollamaReady && categorizeModelInstalled }
 
     // MARK: - Whisper model
 
@@ -141,21 +142,21 @@ final class ModelManager: ObservableObject {
         return false
     }
 
-    func pullQwen() async {
-        qwenPhase = .working(-1)
+    func pullCategorizeModel() async {
+        categorizeModelPhase = .working(-1)
         statusLine = "Preparing Ollama…"
         guard await ensureOllamaReady() else {
-            qwenPhase = .failed("Ollama not available")
+            categorizeModelPhase = .failed("Ollama not available")
             return
         }
-        statusLine = "Pulling \(Self.qwenTag) (~9 GB)…"
+        statusLine = "Pulling \(Self.categorizeModelTag) (~8 GB)…"
         guard let url = URL(string: "\(Self.ollamaBase)/api/pull") else {
-            qwenPhase = .failed("Bad URL"); return
+            categorizeModelPhase = .failed("Bad URL"); return
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["name": Self.qwenTag, "stream": true])
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["name": Self.categorizeModelTag, "stream": true])
 
         do {
             let (bytes, _) = try await longSession.bytes(for: req)
@@ -164,7 +165,7 @@ final class ModelManager: ObservableObject {
                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
                 else { continue }
                 if let err = obj["error"] as? String {
-                    qwenPhase = .failed(err)
+                    categorizeModelPhase = .failed(err)
                     statusLine = "Pull failed: \(err)"
                     return
                 }
@@ -174,14 +175,14 @@ final class ModelManager: ObservableObject {
                 if let total = obj["total"] as? NSNumber,
                    let completed = obj["completed"] as? NSNumber,
                    total.int64Value > 0 {
-                    qwenPhase = .working(completed.doubleValue / total.doubleValue)
+                    categorizeModelPhase = .working(completed.doubleValue / total.doubleValue)
                 }
             }
-            qwenInstalled = await ollamaHasModel(Self.qwenTag)
-            qwenPhase = qwenInstalled ? .idle : .failed("Model not found after pull")
-            statusLine = qwenInstalled ? "Qwen2.5 14B ready." : statusLine
+            categorizeModelInstalled = await ollamaHasModel(Self.categorizeModelTag)
+            categorizeModelPhase = categorizeModelInstalled ? .idle : .failed("Model not found after pull")
+            statusLine = categorizeModelInstalled ? "\(Self.categorizeModelName) ready." : statusLine
         } catch {
-            qwenPhase = .failed(error.localizedDescription)
+            categorizeModelPhase = .failed(error.localizedDescription)
             statusLine = "Pull failed: \(error.localizedDescription)"
         }
     }

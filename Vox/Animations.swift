@@ -154,6 +154,8 @@ extension View {
 
 struct VoxMark: View {
     var size: CGFloat = 30
+    /// `dark` inverts the squircle to ink so it has contrast on a cream background.
+    var dark: Bool = false
 
     var body: some View {
         let barW   = size * 0.0696
@@ -161,29 +163,32 @@ struct VoxMark: View {
         let corner = barW * 0.42
         let heights: [CGFloat] = [0.26, 0.44, 0.62, 0.44, 0.26]
 
+        let squircleFill: LinearGradient = dark
+            ? LinearGradient(colors: [Color(hex: 0x1F1F1F), Color(hex: 0x0A0A0A)],
+                             startPoint: .topLeading, endPoint: .bottomTrailing)
+            : LinearGradient(colors: [Color(hex: 0xF4EFE2), Color(hex: 0xE6DDC4)],
+                             startPoint: .topLeading, endPoint: .bottomTrailing)
+        let sideBar = dark ? Color(hex: 0xF4EFE2) : Color.peakBlack
+
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(hex: 0xF4EFE2), Color(hex: 0xE6DDC4)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
-                )
+                .fill(squircleFill)
                 .overlay(
                     RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
+                        .strokeBorder(Color.black.opacity(dark ? 0 : 0.06), lineWidth: 0.5)
                 )
 
             HStack(alignment: .center, spacing: gap) {
                 ForEach(0..<5, id: \.self) { i in
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(i == 2 ? Color.peakYellow : Color.peakBlack)
+                        .fill(i == 2 ? Color.peakYellow : sideBar)
                         .frame(width: barW, height: heights[i] * size)
                 }
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.10), radius: 2, x: 0, y: 1)
+        .shadow(color: .black.opacity(dark ? 0.22 : 0.10),
+                radius: dark ? 3 : 2, x: 0, y: 1)
     }
 }
 

@@ -135,8 +135,11 @@ final class TranscriptionEngine: ObservableObject {
                         .categorize(segments: decoded.transcription) { [weak self] msg in
                             Task { @MainActor in self?.appendLog(msg) }
                         }
+                    if chapters.isEmpty {
+                        appendLog("⚠ The model returned no chapters — saving a plain transcript.\n")
+                    }
                 } catch {
-                    appendLog("⚠ Categorization skipped: \(error.localizedDescription)\n")
+                    appendLog("\n⚠ Categorization failed — saving a plain transcript instead.\n   Reason: \(error.localizedDescription)\n")
                 }
                 try checkCancellation()
             }

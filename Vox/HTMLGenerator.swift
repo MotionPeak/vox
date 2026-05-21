@@ -132,7 +132,7 @@ enum HTMLGenerator {
           <main class="transcript-col">
             <div class="transcript-intro">
               <strong>על התמלול.</strong> תמלול אוטומטי (ivrit-ai whisper-large-v3) \
-        שחולק לנקודות עניין באמצעות מודל qwen2.5 — הכל מקומי על המק.
+        שחולק לנקודות עניין באמצעות מודל gemma3 — הכל מקומי על המק.
               <br><br>
               <strong>איך להשתמש.</strong> לחץ על קטע טקסט כדי לקפוץ אליו בהקלטה. \
         בעמודת הניווט אפשר לסנן לפי קטגוריה ולקפוץ ישירות לפרק.

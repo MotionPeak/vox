@@ -60,19 +60,21 @@ struct ContentView: View {
 
     private var chromeBar: some View {
         HStack(alignment: .center) {
-            HStack(alignment: .lastTextBaseline, spacing: 0) {
-                LetteredReveal(
-                    text: "VOX",
-                    font: PeakFont.display(34),
-                    color: .peakBlack,
-                    tracking: 3,
-                    delay: 0.05,
-                    perLetter: 0.08,
-                    rise: 22
-                )
-                Text(".")
-                    .font(PeakFont.display(34))
-                    .foregroundStyle(Color.peakYellow)
+            // Center the 28pt icon on the Anton cap band. Anton cap height =
+            // 1760/2048 × 32 ≈ 27.5pt; placing the icon's text-baseline guide
+            // at capHeight/2 + iconSize/2 below its top centers it on the caps.
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                VoxMark(size: 28, dark: true)
+                    .alignmentGuide(.firstTextBaseline) { _ in 13.75 + 14 }
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text("VOX")
+                        .font(PeakFont.display(32))
+                        .tracking(3)
+                        .foregroundStyle(Color.peakBlack)
+                    Text(".")
+                        .font(PeakFont.display(32))
+                        .foregroundStyle(Color.peakYellow)
+                }
             }
             Spacer()
             HStack(spacing: 16) {
@@ -101,9 +103,11 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(.leading, 92)
-        .padding(.trailing, 28)
-        .frame(height: 60)
+        // Left-aligned with the body content (x = 32). The top padding drops
+        // the row below the traffic-light zone so the logo can sit flush left.
+        .padding(.horizontal, 32)
+        .padding(.top, 24)
+        .padding(.bottom, 14)
         .overlay(alignment: .bottom) {
             Color.peakLine.frame(height: 1)
         }
@@ -187,34 +191,65 @@ struct ContentView: View {
     // MARK: - Categorize toggle
 
     private var categorizeRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle(isOn: $categorize) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Categorize into points of interest")
-                        .font(PeakFont.body(13))
-                        .foregroundStyle(Color.peakInk)
-                    Text("Splits the transcript into chapters with a local LLM (qwen2.5)")
-                        .font(PeakFont.body(11))
-                        .foregroundStyle(Color.peakGrey)
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.72)) {
+                    categorize.toggle()
                 }
+            }) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(categorize ? Color.peakYellow : Color.white)
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(categorize ? Color.peakYellowWarm : Color.peakLine,
+                                    lineWidth: 1.5)
+                        if categorize {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .heavy))
+                                .foregroundStyle(Color.peakBlack)
+                        }
+                    }
+                    .frame(width: 26, height: 26)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Categorize into points of interest")
+                            .font(PeakFont.bodyBold(14))
+                            .foregroundStyle(Color.peakBlack)
+                        Text("Splits the transcript into colored chapters with a local LLM (Gemma 3)")
+                            .font(PeakFont.body(12))
+                            .foregroundStyle(Color.peakGrey)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(categorize ? Color.peakYellowWarm : Color.peakGreySoft)
+                }
+                .padding(15)
+                .background(categorize ? Color.peakYellowSoft.opacity(0.55) : Color.white.opacity(0.7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(categorize ? Color.peakYellowWarm.opacity(0.8) : Color.peakLine,
+                                lineWidth: categorize ? 1.6 : 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
-            .toggleStyle(.checkbox)
-            .tint(Color.peakYellow)
+            .buttonStyle(.plain)
 
             if categorize && !models.categorizationReady {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 10))
                         .foregroundStyle(Color.peakYellowWarm)
-                    Text("Ollama + qwen2.5 not installed yet.")
+                    Text("Ollama + Gemma 3 not installed yet.")
                         .font(PeakFont.body(11))
                         .foregroundStyle(Color.peakGrey)
                     Button("Open Models") { showModels = true }
                         .buttonStyle(.plain)
-                        .font(PeakFont.body(11))
+                        .font(PeakFont.bodyBold(11))
                         .foregroundStyle(Color.peakYellowWarm)
                 }
-                .padding(.leading, 22)
+                .padding(.leading, 4)
             }
         }
     }
@@ -396,51 +431,43 @@ struct ContentView: View {
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
         guard let provider = providers.first else { return false }
+        let acceptedExts: Set<String> = ["mp3","m4a","wav","flac","ogg","mp4","mov","aac","opus","webm"]
 
-        let accept: (URL) -> Void = { url in
-            let acceptedExts: Set<String> = ["mp3","m4a","wav","flac","ogg","mp4","mov","aac","opus","webm"]
-            let ext = url.pathExtension.lowercased()
+        // Materialize against the file's content type (not a URL type) so the
+        // system hands back the actual audio file rather than its URL string.
+        let typeID: String = provider.registeredContentTypes
+            .first(where: { !$0.conforms(to: .url) })?.identifier
+            ?? UTType.data.identifier
+        let suggestedName = provider.suggestedName
+
+        // loadFileRepresentation gives a temp file valid only inside the
+        // closure, so we copy it into our own inbox immediately — that copy
+        // persists until transcription reads it.
+        provider.loadFileRepresentation(forTypeIdentifier: typeID) { tempURL, _ in
+            guard let tempURL else { return }
+            let ext = tempURL.pathExtension.lowercased()
             guard acceptedExts.contains(ext) else { return }
+
+            let fm = FileManager.default
+            let inbox = fm.temporaryDirectory.appendingPathComponent("VoxInbox", isDirectory: true)
+            try? fm.removeItem(at: inbox)
+            guard (try? fm.createDirectory(at: inbox, withIntermediateDirectories: true)) != nil
+            else { return }
+
+            // Name the working copy after the dropped file when we can.
+            var stem = (suggestedName as NSString?)?.deletingPathExtension
+                ?? tempURL.deletingPathExtension().lastPathComponent
+            if stem.isEmpty || stem.hasPrefix(".com.apple") { stem = "audio" }
+            let dest = inbox.appendingPathComponent("\(stem).\(ext)")
+            try? fm.removeItem(at: dest)
+            guard (try? fm.copyItem(at: tempURL, to: dest)) != nil else { return }
+
             DispatchQueue.main.async {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) {
-                    audioURL = url
+                    audioURL = dest
                 }
                 triggerDropPulse()
             }
-        }
-
-        // Path 1: NSItemProvider directly produces a URL object
-        if provider.canLoadObject(ofClass: URL.self) {
-            _ = provider.loadObject(ofClass: URL.self) { item, _ in
-                if let url = item { accept(url) }
-            }
-            return true
-        }
-
-        // Path 2: loadItem returns Data or URL via the file-URL type identifier
-        let fileURLType = UTType.fileURL.identifier
-        if provider.hasItemConformingToTypeIdentifier(fileURLType) {
-            provider.loadItem(forTypeIdentifier: fileURLType, options: nil) { item, _ in
-                var url: URL?
-                if let directURL = item as? URL {
-                    url = directURL
-                } else if let data = item as? Data {
-                    if let fromData = URL(dataRepresentation: data, relativeTo: nil) {
-                        url = fromData
-                    } else if let s = String(data: data, encoding: .utf8) {
-                        url = URL(string: s) ?? URL(fileURLWithPath: s)
-                    }
-                } else if let s = item as? String {
-                    url = URL(string: s) ?? URL(fileURLWithPath: s)
-                }
-                if let url { accept(url) }
-            }
-            return true
-        }
-
-        // Path 3: ask the system for a local file copy
-        provider.loadFileRepresentation(forTypeIdentifier: UTType.item.identifier) { url, _ in
-            if let url { accept(url) }
         }
         return true
     }

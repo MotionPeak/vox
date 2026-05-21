@@ -37,12 +37,12 @@ struct ModelsSheet: View {
                     )
 
                     modelRow(
-                        name: "qwen2.5:14b",
-                        detail: "Categorization model (~9 GB). Runs inside Ollama.",
-                        installed: models.qwenInstalled,
-                        phase: models.qwenPhase,
+                        name: "Gemma 3 12B",
+                        detail: "Categorization model (~8 GB). Runs inside Ollama.",
+                        installed: models.categorizeModelInstalled,
+                        phase: models.categorizeModelPhase,
                         actionTitle: "DOWNLOAD",
-                        action: { Task { await models.pullQwen() } }
+                        action: { Task { await models.pullCategorizeModel() } }
                     )
 
                     if !models.statusLine.isEmpty {

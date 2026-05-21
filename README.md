@@ -13,7 +13,7 @@ into categorized chapters ("points of interest").
 - **Transcribe** — drag in an audio/video file (mp3, m4a, wav, mp4, mov, …).
   Vox converts it to 16 kHz WAV with `ffmpeg` and runs `whisper-cli`
   (whisper.cpp) with the Hebrew-tuned ivrit model.
-- **Categorize (optional)** — sends the transcript to `qwen2.5:14b` running in
+- **Categorize (optional)** — sends the transcript to `gemma3:12b` running in
   Ollama, which divides it into chapters with Hebrew titles and categories.
 - **Output** — writes an HTML file you can open and read anywhere. It has a
   sticky audio player, click-to-seek transcript lines, follow-along
@@ -29,7 +29,7 @@ into categorized chapters ("points of interest").
   put `ggml-model.bin` from
   [ivrit-ai/whisper-large-v3-ggml](https://huggingface.co/ivrit-ai/whisper-large-v3-ggml)
   at `~/whisper-models/ggml-ivrit-large-v3.bin`
-- For categorization only: [Ollama](https://ollama.com) + `qwen2.5:14b`
+- For categorization only: [Ollama](https://ollama.com) + `gemma3:12b`
   (Vox can install and pull these from the Models panel)
 
 ## Build
@@ -68,7 +68,7 @@ audio file
    ▼
 whisper-cli + ggml-ivrit-large-v3   →  timestamped Hebrew segments (JSON)
    │
-   ├─ (optional) Ollama / qwen2.5:14b  →  chapters: {start, title, category}
+   ├─ (optional) Ollama / gemma3:12b  →  chapters: {start, title, category}
    ▼
 HTMLGenerator   →  synced transcript page
 ```
@@ -83,7 +83,7 @@ Everything is local. The categorization step talks to Ollama on
 | `Vox/VoxApp.swift` | App entry point |
 | `Vox/ContentView.swift` | Main UI |
 | `Vox/TranscriptionEngine.swift` | ffmpeg + whisper-cli pipeline |
-| `Vox/CategorizationEngine.swift` | Ollama / qwen2.5 chapter detection |
+| `Vox/CategorizationEngine.swift` | Ollama / gemma3 chapter detection |
 | `Vox/HTMLGenerator.swift` | Builds the output HTML (flat + categorized) |
 | `Vox/ModelManager.swift` | Downloads the whisper model, manages Ollama/Qwen |
 | `Vox/Animations.swift` | Custom views and animations |
@@ -95,5 +95,5 @@ Everything is local. The categorization step talks to Ollama on
 
 - [ivrit-ai](https://huggingface.co/ivrit-ai) — Hebrew-tuned Whisper model
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) — inference engine
-- [Ollama](https://ollama.com) and [Qwen2.5](https://qwenlm.github.io) — categorization
+- [Ollama](https://ollama.com) and [Gemma 3](https://ai.google.dev/gemma) — categorization
 - Fonts: Anton, Heebo, Instrument Serif (SIL Open Font License)

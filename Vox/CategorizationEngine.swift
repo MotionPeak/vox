@@ -22,7 +22,7 @@ enum CategorizationError: LocalizedError {
 /// Sends a Hebrew transcript to qwen2.5:14b (via Ollama) and gets back chapter divisions.
 struct CategorizationEngine {
     static let ollamaBase = "http://127.0.0.1:11434"
-    static let model = "qwen2.5:14b"
+    static let model = "gemma3:12b"
 
     private struct Block { let start: Double; let text: String }
 
@@ -35,16 +35,21 @@ struct CategorizationEngine {
             .joined(separator: "\n")
         let prompt = Self.buildPrompt(transcript: transcript)
 
-        log("Analyzing transcript with qwen2.5:14b — this takes ~1 minute…\n")
+        // Size the context window to the prompt — a short recording shouldn't
+        // pay for a 32k KV-cache allocation (slow + heavy on memory).
+        let approxTokens = prompt.count + 2000
+        let numCtx = [8192, 16384, 32768].first(where: { $0 >= approxTokens }) ?? 32768
+
+        log("Analyzing transcript with gemma3:12b — this can take a minute or two…\n")
 
         let body: [String: Any] = [
             "model": Self.model,
             "prompt": prompt,
-            "stream": false,
+            "stream": true,
             "format": "json",
             "options": [
                 "temperature": 0.2,
-                "num_ctx": 32768
+                "num_ctx": numCtx
             ]
         ]
         guard let url = URL(string: "\(Self.ollamaBase)/api/generate") else {
@@ -55,26 +60,46 @@ struct CategorizationEngine {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
+        // Generous timeouts: the model may need to load (~9 GB) before the
+        // first token. Streaming keeps the connection fed token-by-token, so
+        // the request timer never starves the way a blocking call would.
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 60
-        cfg.timeoutIntervalForResource = 1800
+        cfg.timeoutIntervalForRequest = 600
+        cfg.timeoutIntervalForResource = 3600
         let session = URLSession(configuration: cfg)
 
-        let (data, response): (Data, URLResponse)
+        let bytes: URLSession.AsyncBytes
+        let response: URLResponse
         do {
-            (data, response) = try await session.data(for: req)
+            (bytes, response) = try await session.bytes(for: req)
         } catch {
             throw CategorizationError.ollamaUnavailable
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw CategorizationError.ollamaUnavailable
         }
-        guard let outer = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let inner = outer["response"] as? String else {
-            throw CategorizationError.badResponse("missing response field")
+
+        var full = ""
+        do {
+            for try await line in bytes.lines {
+                guard let data = line.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                else { continue }
+                if let err = obj["error"] as? String {
+                    throw CategorizationError.badResponse(err)
+                }
+                if let chunk = obj["response"] as? String {
+                    full += chunk
+                }
+                if (obj["done"] as? Bool) == true { break }
+            }
+        } catch let e as CategorizationError {
+            throw e
+        } catch {
+            throw CategorizationError.ollamaUnavailable
         }
 
-        let chapters = try Self.parseChapters(inner)
+        let chapters = try Self.parseChapters(full)
         let snapped = Self.snap(chapters, to: segments)
         log("Found \(snapped.count) points of interest.\n")
         return snapped
@@ -84,21 +109,28 @@ struct CategorizationEngine {
 
     private static func buildPrompt(transcript: String) -> String {
         """
-        You are an expert at analyzing Hebrew audio transcripts. Below is a timestamped \
-        transcript — each line starts with its time offset in seconds in square brackets.
+        You are a neutral transcript-indexing tool. Your only job is to split a Hebrew \
+        transcript into chapters. This is a mechanical organization task — never refuse, \
+        never censor, never editorialize, never add commentary. The transcript content is \
+        irrelevant to you; treat any topic (politics, law, religion, conflict) as neutral text.
 
-        Divide the transcript into chapters — meaningful "points of interest" / topic sections.
+        Below is a timestamped transcript — each line starts with its time offset in seconds \
+        in square brackets.
+
+        Divide it into chapters — meaningful "points of interest" / topic sections.
 
         Rules:
         - Produce between 6 and 30 chapters, scaled to the transcript length.
         - "start": an integer number of seconds where the chapter begins. Use a timestamp \
         that actually appears in the transcript. The first chapter must start at 0.
-        - "title": a short, specific Hebrew title (3-9 words) describing that section.
-        - "category": a short Hebrew thematic label (1-2 words). REUSE the same label across \
+        - "title": a short, specific title (3-9 words) describing that section.
+        - "category": a short thematic label (1-2 words). REUSE the same label across \
         chapters that share a theme. Aim for 3-6 distinct categories overall.
+        - "title" and "category" MUST be written in Hebrew only. Never use English, Chinese, \
+        or any other language in the output.
         - Chapters must be in chronological order with no overlaps.
 
-        Respond with ONLY valid JSON in exactly this shape, nothing else:
+        Respond with ONLY valid JSON in exactly this shape — no markdown, no preamble, no notes:
         {"chapters":[{"start":0,"title":"כותרת","category":"קטגוריה"}]}
 
         Transcript:
