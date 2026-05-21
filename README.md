@@ -4,7 +4,7 @@
 
 **Transcribe Hebrew audio locally on your Mac.**
 
-[![Download Vox for macOS](https://img.shields.io/badge/⬇%20Download%20Vox%20for%20macOS-F4B82A?style=for-the-badge&logo=apple&logoColor=0A0A0A&labelColor=0A0A0A)](https://github.com/MotionPeak/vox/releases/latest/download/Vox.dmg)
+[![Download Vox for macOS](https://img.shields.io/badge/Download%20Vox%20for%20macOS-F4B82A?style=for-the-badge&logo=apple&logoColor=0A0A0A)](https://github.com/MotionPeak/vox/releases/latest/download/Vox.dmg)
 
 <sub>macOS 14+ · Apple Silicon · runs entirely on-device</sub>
 
@@ -23,7 +23,7 @@ chapters — "points of interest".
 
 ## Download
 
-### [⬇ Download Vox 1.0](https://github.com/MotionPeak/vox/releases/latest/download/Vox.dmg) &nbsp;·&nbsp; `.dmg`, ~2 MB
+**[Download Vox 1.0](https://github.com/MotionPeak/vox/releases/latest/download/Vox.dmg)** — `.dmg`, ~2 MB
 
 1. Open the DMG and drag **Vox** into your Applications folder.
 2. Install the tools Vox drives: `brew install whisper-cpp ffmpeg`
